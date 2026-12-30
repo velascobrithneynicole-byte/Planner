@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life Planner</title>
+
+  <!-- Google Fonts: Playfair Display (serif headings) + Plus Jakarta Sans (clean UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Playfair Display"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            ink: '#1e293b',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Inline Styles (replaces external styles.css so it always loads cleanly) -->
+  <style>
+    html, body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      background:
+        radial-gradient(at 8% 12%, rgba(219, 234, 254, 0.95) 0px, transparent 52%),
+        radial-gradient(at 92% 8%, rgba(233, 213, 255, 0.85) 0px, transparent 48%),
+        radial-gradient(at 52% 88%, rgba(224, 231, 255, 0.9) 0px, transparent 55%),
+        linear-gradient(135deg, #f8fafc 0%, #eff6ff 46%, #f5f3ff 100%);
+      background-attachment: fixed;
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+
+    .glass {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow:
+        0 12px 32px -12px rgba(79, 70, 229, 0.14),
+        0 2px 6px -2px rgba(15, 23, 42, 0.05);
+    }
+
+    .health-card {
+      background:
+        radial-gradient(at 15% 15%, rgba(219, 234, 254, 0.88) 0px, transparent 58%),
+        radial-gradient(at 88% 82%, rgba(233, 213, 255, 0.84) 0px, transparent 58%),
+        linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 255, 0.86) 52%, rgba(245, 240, 255, 0.88) 100%);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow:
+        0 14px 36px -16px rgba(79, 70, 229, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+
+    .glass-strong {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.98);
+      box-shadow: 0 20px 45px -16px rgba(79, 70, 229, 0.22);
+    }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="url"],
+    input[type="time"],
+    textarea {
+      background-color: rgba(255, 255, 255, 0.95);
+      border: 1px solid rgba(203, 213, 225, 0.75);
+      color: #1e293b;
+      box-sizing: border-box;
+    }
+
+    input:focus,
+    textarea:focus {
+      outline: none;
+      border-color: #818cf8;
+      box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
+    }
+
+    .num-readout {
+      font-family: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.04em;
+    }
+
+    .water-liquid { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+    .water-glass-svg { transition: transform 0.15s ease; }
+    .water-glass-btn:active .water-glass-svg { transform: scale(0.95); }
+    @keyframes waveDrift {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(-8px); }
+    }
+    .water-wave { animation: waveDrift 3.8s ease-in-out infinite; }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.65); }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-animate { animation: toastIn 0.25s ease-out forwards; }
+
+    /* Dark Mode Theme Overrides */
+    body.dark-mode {
+      color: #e2e8f0;
+      background:
+        radial-gradient(at 8% 12%, rgba(30, 58, 138, 0.65) 0px, transparent 52%),
+        radial-gradient(at 92% 8%, rgba(88, 28, 135, 0.55) 0px, transparent 48%),
+        radial-gradient(at 52% 88%, rgba(49, 46, 129, 0.55) 0px, transparent 55%),
+        linear-gradient(135deg, #0b1120 0%, #0f172a 46%, #1e1b4b 100%);
+      background-attachment: fixed;
+    }
+    body.dark-mode .glass {
+      background: rgba(15, 23, 42, 0.84);
+      border-color: rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+    }
+    body.dark-mode .glass-strong {
+      background: rgba(15, 23, 42, 0.96);
+      border-color: rgba(148, 163, 184, 0.3);
+      box-shadow: 0 20px 45px -16px rgba(0, 0, 0, 0.65);
+    }
+    body.dark-mode .health-card {
+      background:
+        radial-gradient(at 15% 15%, rgba(30, 64, 175, 0.42) 0px, transparent 58%),
+        radial-gradient(at 88% 82%, rgba(107, 33, 168, 0.38) 0px, transparent 58%),
+        linear-gradient(145deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 27, 75, 0.84) 100%);
+      border-color: rgba(148, 163, 184, 0.26);
+    }
+    body.dark-mode .text-ink { color: #f8fafc !important; }
+    body.dark-mode .text-slate-600 { color: #cbd5e1 !important; }
+    body.dark-mode .text-slate-500 { color: #94a3b8 !important; }
+    body.dark-mode .text-indigo-600 { color: #a5b4fc !important; }
+    body.dark-mode .text-indigo-700 { color: #c7d2fe !important; }
+    body.dark-mode input[type="text"],
+    body.dark-mode input[type="email"],
+    body.dark-mode input[type="password"],
+    body.dark-mode input[type="url"],
+    body.dark-mode input[type="time"],
+    body.dark-mode textarea {
+      background-color: rgba(30, 41, 59, 0.92) !important;
+      border-color: rgba(148, 163, 184, 0.32) !important;
+      color: #f8fafc !important;
+    }
+    body.dark-mode input::placeholder,
+    body.dark-mode textarea::placeholder { color: #64748b !important; }
+    body.dark-mode .bg-white\/90,
+    body.dark-mode .bg-white\/85,
+    body.dark-mode .bg-white\/80,
+    body.dark-mode .bg-white\/75,
+    body.dark-mode .bg-white\/70,
+    body.dark-mode .bg-white\/65,
+    body.dark-mode .bg-white\/60 {
+      background-color: rgba(30, 41, 59, 0.85) !important;
+      border-color: rgba(148, 163, 184, 0.26) !important;
+    }
+    body.dark-mode .bg-white\/35 {
+      background-color: rgba(30, 41, 59, 0.5) !important;
+      border-color: rgba(148, 163, 184, 0.28) !important;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Mobile Top Header Bar -->
+  <header class="lg:hidden sticky top-0 z-30 glass px-4 py-3 flex items-center justify-between border-b border-white/70">
+    <div class="flex items-center gap-3">
+      <button id="mobile-menu-btn" type="button" aria-label="Open menu"
+        class="p-2 rounded-xl bg-white/75 border border-white text-ink shadow-sm active:scale-95 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+      <div>
+        <div id="mobile-year-label" class="font-serif text-lg font-semibold leading-none text-ink"></div>
+        <div id="mobile-word-label" class="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-600 mt-0.5"></div>
+      </div>
+    </div>
+    <div id="mobile-date-label" class="text-xs font-medium text-slate-500"></div>
+  </header>
+
+  <!-- Mobile Drawer Backdrop -->
+  <div id="mobile-backdrop" class="lg:hidden fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-xs hidden"></div>
+
+  <!-- Main App Shell -->
+  <div class="min-h-screen flex flex-col lg:flex-row max-w-[1440px] mx-auto lg:p-5 gap-5">
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar"
+      class="fixed lg:sticky lg:top-5 inset-y-0 left-0 z-50 w-64 lg:w-60 shrink-0 -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-out
+             glass lg:rounded-3xl p-5 flex flex-col justify-between h-full lg:h-[calc(100vh-2.5rem)]">
+      <div>
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <div id="sidebar-year" class="font-serif text-3xl font-semibold tracking-tight text-ink leading-none"></div>
+            <div id="sidebar-word" class="text-[11px] font-semibold uppercase tracking-[0.22em] text-indigo-600/90 mt-1.5"></div>
+          </div>
+          <button id="mobile-close-btn" type="button" aria-label="Close menu"
+            class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-white/60">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        <nav id="nav-list" class="space-y-1"></nav>
+      </div>
+
+      <!-- Bottom Sidebar Water Mini-Pill -->
+      <div class="mt-6 pt-4 border-t border-white/60">
+        <div class="rounded-2xl bg-white/65 border border-white p-3">
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1.5">
+            <span>Today's water</span>
+            <span id="sidebar-water-badge" class="num-readout text-indigo-600">0 / 8</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-200/70 overflow-hidden">
+            <div id="sidebar-water-bar" class="h-full rounded-full bg-gradient-to-r from-sky-400 to-purple-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main View Content -->
+    <main id="app-main" class="flex-1 min-w-0 p-4 sm:p-5 lg:p-0"></main>
+  </div>
+
+  <!-- First-Time Auth Modal (Email & Password before Name/Word onboarding) -->
+  <div id="auth-modal" class="fixed inset-0 z-[65] bg-slate-900/35 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl max-w-md w-full p-6 sm:p-8">
+      <div class="text-center mb-5">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-500 text-white shadow-md mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+        </div>
+        <h1 id="auth-title" class="font-serif text-3xl font-semibold text-ink">Sign in</h1>
+        <p id="auth-subtitle" class="text-sm text-slate-500 mt-1.5">Create your account or sign in to keep your planner private on this device.</p>
+      </div>
+
+      <form id="auth-form" class="space-y-4 text-left">
+        <div>
+          <label for="auth-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Email Address</label>
+          <input id="auth-email" type="email" required placeholder="you@example.com"
+            class="w-full px-4 py-3 rounded-2xl bg-white/85 border border-white focus:outline-none focus:ring-2 focus:ring-indigo-300 text-sm text-ink placeholder:text-slate-400" />
+        </div>
+        <div>
+          <label for="auth-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Password</label>
+          <input id="auth-password" type="password" required minlength="4" placeholder="Enter your password"
+            class="w-full px-4 py-3 rounded-2xl bg-white/85 border border-white focus:outline-none focus:ring-2 focus:ring-indigo-300 text-sm text-ink placeholder:text-slate-400" />
+        </div>
+        <p id="auth-error" class="hidden text-xs font-medium text-rose-600 bg-rose-50/90 border border-rose-200 rounded-xl px-3.5 py-2"></p>
+        <button id="auth-submit-btn" type="submit"
+          class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 text-white font-semibold text-sm shadow-md hover:opacity-95 active:scale-[0.99] transition">
+          Continue
+        </button>
+        <div class="text-center">
+          <button id="auth-forgot-btn" type="button" class="text-xs font-semibold text-indigo-600 hover:underline">
+            Forgot password?
+          </button>
+        </div>
+      </form>
+
+      <div id="auth-recovery-box" class="hidden mt-4 p-4 rounded-2xl bg-indigo-50/90 border border-indigo-100 text-left space-y-3">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Enter your account email above. Because this app runs offline in your browser without a mail server, you can reset your password right here or open a recovery email draft.
+        </p>
+        <div id="auth-recovery-newpw-wrap" class="space-y-2">
+          <input id="auth-recovery-newpw" type="password" minlength="4" placeholder="Set a new password..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-indigo-100 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+          <div class="flex flex-wrap gap-2">
+            <button id="auth-recovery-save" type="button"
+              class="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 text-white text-xs font-semibold">Reset password</button>
+            <button id="auth-recovery-mailto" type="button"
+              class="px-4 py-2 rounded-xl bg-white border border-indigo-200 text-indigo-700 text-xs font-semibold">Open email draft</button>
+            <button id="auth-recovery-cancel" type="button"
+              class="px-3 py-2 rounded-xl text-slate-500 text-xs font-semibold hover:bg-white/60">Back</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-slate-400 text-center mt-4">Stored locally in your browser · No external server required.</p>
+    </div>
+  </div>
+
+  <!-- First-Time Onboarding Modal -->
+  <div id="onboarding-modal" class="fixed inset-0 z-[60] bg-slate-900/30 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl max-w-md w-full p-6 sm:p-8 text-center">
+      <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-500 text-white shadow-md mb-4">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-10h-1M4.34 12h-1m15.07 6.36l-.7-.7M6.34 6.34l-.7-.7m12.72 0l-.7.7M6.34 17.66l-.7.7M12 8a4 4 0 100 8 4 4 0 000-8z"/>
+        </svg>
+      </div>
+      <h1 id="ob-title" class="font-serif text-3xl font-semibold text-ink">Welcome</h1>
+      <p class="text-sm text-slate-500 mt-2">Personalize your quiet space before you begin. Everything stays saved in your browser.</p>
+
+      <form id="onboarding-form" class="mt-6 space-y-4 text-left">
+        <div>
+          <label for="ob-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Your Name</label>
+          <input id="ob-name" type="text" required maxlength="40" placeholder="Enter your name"
+            class="w-full px-4 py-3 rounded-2xl bg-white/85 border border-white focus:outline-none focus:ring-2 focus:ring-indigo-300 text-sm text-ink placeholder:text-slate-400" />
+        </div>
+        <div>
+          <label id="ob-word-label" for="ob-word" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Your Word of the Year</label>
+          <input id="ob-word" type="text" required maxlength="30" placeholder="e.g., Calm, Bloom, Focus"
+            class="w-full px-4 py-3 rounded-2xl bg-white/85 border border-white focus:outline-none focus:ring-2 focus:ring-indigo-300 text-sm text-ink placeholder:text-slate-400" />
+        </div>
+        <button id="ob-submit-btn" type="submit"
+          class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 text-white font-semibold text-sm shadow-md hover:opacity-95 active:scale-[0.99] transition">
+          Start My Planner
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reusable Action Modal -->
+  <div id="custom-modal" class="fixed inset-0 z-[70] bg-slate-900/30 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div id="custom-modal-body" class="glass-strong rounded-3xl max-w-md w-full p-6"></div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] hidden">
+    <div id="toast-text" class="px-5 py-2.5 rounded-full bg-slate-900/90 text-white text-xs font-medium shadow-lg toast-animate"></div>
+  </div>
+
+  <!-- Application Logic -->
+  <script src="app.js"></script>
+</body>
+</html>
