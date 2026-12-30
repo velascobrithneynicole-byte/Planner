@@ -39,7 +39,7 @@ async function initFirebaseSync() {
   }
 
   let firebaseConfig = {
-    apiKey: "AIzaSyDOOxtP_L2KD0ubNtIbku3mgjVVyQaQ_sU",
+    apiKey: "AIzaSyD00xtP_L2KD0ubNtIbku3mgjVVyQaQ_sU",
     authDomain: "life-planner-36a0e.firebaseapp.com",
     projectId: "life-planner-36a0e",
     storageBucket: "life-planner-36a0e.firebasestorage.app",
