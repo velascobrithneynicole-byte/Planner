@@ -1,3 +1,185 @@
+/* ============================================================
+   FIREBASE INITIALIZATION & CLOUD SYNC
+============================================================ */
+let fbApp = null;
+let fbAuth = null;
+let fbDb = null;
+let fbUser = null;
+let fbUnsubscribe = null;
+let fbSaveTimer = null;
+let isApplyingRemoteState = false;
+
+const APP_ID = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+function getUserStateDocRef(uid) {
+  const { doc } = window.__FIREBASE_BRIDGE__;
+  return doc(fbDb, 'artifacts', APP_ID, 'users', uid, 'planner', 'state');
+}
+
+function scheduleCloudSave() {
+  if (!fbUser || !fbDb || isApplyingRemoteState) return;
+  clearTimeout(fbSaveTimer);
+  fbSaveTimer = setTimeout(async () => {
+    try {
+      const { setDoc } = window.__FIREBASE_BRIDGE__;
+      const ref = getUserStateDocRef(fbUser.uid);
+      await setDoc(ref, { payload: JSON.stringify(state), updatedAt: Date.now() }, { merge: true });
+    } catch (err) {
+      // Silent retry on next edit if offline
+    }
+  }, 400);
+}
+
+async function initFirebaseSync() {
+  const bridge = window.__FIREBASE_BRIDGE__;
+  if (!bridge) {
+    // Module script may still be initializing; retry shortly
+    setTimeout(initFirebaseSync, 150);
+    return;
+  }
+
+  let firebaseConfig = {
+    apiKey: "AIzaSyDOOxtP_L2KD0ubNtIbku3mgjVVyQaQ_sU",
+    authDomain: "life-planner-36a0e.firebaseapp.com",
+    projectId: "life-planner-36a0e",
+    storageBucket: "life-planner-36a0e.firebasestorage.app",
+    messagingSenderId: "1044735512416",
+    appId: "1:1044735512416:web:de79a10e185a8d13d2d805",
+    measurementId: "G-D9K46B4X1K"
+  };
+
+  try {
+    if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+      firebaseConfig = JSON.parse(__firebase_config);
+    }
+  } catch (err) {
+    // Keep personal firebaseConfig above
+  }
+
+  if (!firebaseConfig) {
+    return;
+  }
+
+  try {
+    fbApp = bridge.initializeApp(firebaseConfig);
+    fbDb = bridge.getFirestore(fbApp);
+    fbAuth = bridge.getAuth(fbApp);
+
+    // Listen for real Google Sign-In state changes
+    bridge.onAuthStateChanged(fbAuth, (user) => {
+      if (fbUnsubscribe) {
+        fbUnsubscribe();
+        fbUnsubscribe = null;
+      }
+
+      fbUser = user || null;
+      if (!fbUser) return;
+
+      if (fbUser.email) {
+        state.auth = {
+          ...(state.auth || {}),
+          email: fbUser.email,
+          signedIn: true,
+        };
+        if (!state.profile.name && fbUser.displayName) {
+          state.profile.name = fbUser.displayName;
+        }
+      }
+
+      const docRef = getUserStateDocRef(fbUser.uid);
+
+      // Subscribe to real-time updates for this user's Google account
+      fbUnsubscribe = bridge.onSnapshot(
+        docRef,
+        (snap) => {
+          if (!snap.exists()) {
+            scheduleCloudSave();
+            checkOnboarding();
+            render();
+            return;
+          }
+          const data = snap.data();
+          if (!data || !data.payload) return;
+          try {
+            const parsed = JSON.parse(data.payload);
+            const base = createEmptyState();
+            isApplyingRemoteState = true;
+            state = {
+              ...base,
+              ...parsed,
+              auth: {
+                ...base.auth,
+                ...(parsed.auth || {}),
+                email: fbUser.email || (parsed.auth && parsed.auth.email) || '',
+                signedIn: true,
+              },
+              profile: { ...base.profile, ...(parsed.profile || {}) },
+              settings: { ...base.settings, ...(parsed.settings || {}) },
+              health: {
+                waterLogs: (parsed.health && parsed.health.waterLogs) || {},
+                sleepLogs: (parsed.health && parsed.health.sleepLogs) || {},
+                stepsLogs: (parsed.health && parsed.health.stepsLogs) || {},
+              },
+            };
+            applyTheme();
+            checkOnboarding();
+            render();
+            isApplyingRemoteState = false;
+          } catch (err) {
+            isApplyingRemoteState = false;
+          }
+        },
+        (err) => {
+          showToast('Cloud sync paused. Check your connection.');
+        }
+      );
+    });
+
+    // If running inside the preview sandbox with a custom token, sign in automatically
+    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token && !fbAuth.currentUser) {
+      await bridge.signInWithCustomToken(fbAuth, __initial_auth_token);
+    }
+  } catch (err) {
+    showToast('Could not connect to cloud sync.');
+  }
+}
+
+async function signInWithGoogle() {
+  const bridge = window.__FIREBASE_BRIDGE__;
+  if (!bridge || !fbAuth) {
+    showToast('Firebase is still loading. Try again in a moment.');
+    return;
+  }
+  const errEl = document.getElementById('auth-error');
+  if (errEl) errEl.classList.add('hidden');
+
+  try {
+    const provider = new bridge.GoogleAuthProvider();
+    const result = await bridge.signInWithPopup(fbAuth, provider);
+    if (result && result.user) {
+      state.auth = {
+        ...(state.auth || {}),
+        email: result.user.email || '',
+        signedIn: true,
+      };
+      if (!state.profile.name && result.user.displayName) {
+        state.profile.name = result.user.displayName;
+      }
+      saveState();
+      checkOnboarding();
+      render();
+      showToast(`Signed in as ${result.user.email || 'Google user'}`);
+    }
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = err && err.message ? err.message : 'Google sign-in failed. Please try again.';
+      errEl.classList.remove('hidden');
+    } else {
+      showToast('Google sign-in failed.');
+    }
+  }
+}
+
 /* Constants & helpers */
 const STORAGE_KEY = 'planner_2027_state_v1';
 const WATER_GOAL = 8;
@@ -30,35 +212,23 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-/* Safe local YYYY-MM-DD key */
 function getCurrentYear() {
   return new Date().getFullYear();
 }
 
 function getTodayKey() {
   const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function getDateKeyDaysAgo(daysAgo) {
   const d = new Date();
   d.setDate(d.getDate() - daysAgo);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function formatDisplayDate(d = new Date()) {
-  return d.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric'
-  });
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 function getGreetingPrefix() {
@@ -82,9 +252,6 @@ function escapeHTML(str) {
     .replace(/'/g, '&#039;');
 }
 
-/* ============================================================
-   STATE MANAGEMENT & SAFE LOCALSTORAGE PERSISTENCE
-============================================================ */
 function createEmptyState() {
   return {
     auth: { email: '', password: '', signedIn: false },
@@ -96,11 +263,7 @@ function createEmptyState() {
     events: {},
     goals: [],
     vision: [],
-    health: {
-      waterLogs: {},
-      sleepLogs: {},
-      stepsLogs: {},
-    },
+    health: { waterLogs: {}, sleepLogs: {}, stepsLogs: {} },
     settings: {
       darkMode: false,
       remindersEnabled: false,
@@ -184,13 +347,9 @@ function sendBrowserNotification(title, body) {
 function checkDailyReminder() {
   if (!state.settings || !state.settings.remindersEnabled) return;
   if (getNotificationPermission() !== 'granted') return;
-
   const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const currentHHMM = `${hh}:${mm}`;
+  const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const todayKey = getTodayKey();
-
   if (currentHHMM === state.settings.reminderTime && state.settings.lastReminderDate !== todayKey) {
     state.settings.lastReminderDate = todayKey;
     saveState();
@@ -209,6 +368,7 @@ function saveState() {
   } catch (err) {
     showToast('Could not save changes to this browser.');
   }
+  scheduleCloudSave();
 }
 
 /* Water helpers (two-way synced between Today & Health) */
@@ -478,6 +638,7 @@ document.getElementById('auth-form')?.addEventListener('submit', (e) => {
   render();
   showToast(state.profile.name ? `Signed in as ${email}` : 'Account saved! Now tell us your name.');
 });
+document.getElementById('google-signin-btn')?.addEventListener('click', signInWithGoogle);
 
 document.getElementById('auth-forgot-btn')?.addEventListener('click', () => {
   document.getElementById('auth-recovery-box')?.classList.toggle('hidden');
@@ -1970,7 +2131,15 @@ function renderSettings(container) {
     showToast(sent ? 'Test notification sent!' : 'Could not send notification.');
   });
 
-  document.getElementById('sign-out-btn').addEventListener('click', () => {
+  document.getElementById('sign-out-btn').addEventListener('click', async () => {
+    const bridge = window.__FIREBASE_BRIDGE__;
+    if (bridge && fbAuth && fbAuth.currentUser) {
+      try {
+        await bridge.signOut(fbAuth);
+      } catch (err) {
+        // Continue local sign-out even if offline
+      }
+    }
     state.auth.signedIn = false;
     saveState();
     checkOnboarding();
@@ -2059,6 +2228,7 @@ checkOnboarding();
 render();
 checkEndOfMonthReport();
 checkDailyReminder();
+initFirebaseSync();
 
 setInterval(() => {
   const nowKey = getTodayKey();
