@@ -39,15 +39,16 @@ async function initFirebaseSync() {
   }
 
   let firebaseConfig = {
-    apiKey: "AIzaSyDO0xtP_L2KD0ubNtIbku3mgjVVyQaQ_sU",
-    authDomain: "life-planner-36a0e.firebaseapp.com",
-    projectId: "life-planner-36a0e",
-    storageBucket: "life-planner-36a0e.firebasestorage.app",
-    messagingSenderId: "1044735512416",
-    appId: "1:1044735512416:web:de79a10e185a8d13d2d805",
-    measurementId: "G-D9K46B4X1K"
-  };
+  apiKey: "AIzaSyDO0xtP_L2KD0ubNtIbku3mgjVVyQaQ_sU",
+  authDomain: "life-planner-36a0e.firebaseapp.com",
+  projectId: "life-planner-36a0e",
+  storageBucket: "life-planner-36a0e.firebasestorage.app",
+  messagingSenderId: "1044735512416",
+  appId: "1:1044735512416:web:de79a10e185a8d13d2d805",
+  measurementId: "G-D9K46B4X1K"
+};
 
+   
   try {
     if (typeof __firebase_config !== 'undefined' && __firebase_config) {
       firebaseConfig = JSON.parse(__firebase_config);
